@@ -1,0 +1,60 @@
+# 예약 게시: 15분마다 queue/ 를 보고 시각이 된 카드·릴스·스레드를 공식 API로 올린다.
+# 유튜브는 예약할 때 이미 유튜브 공식 예약(publishAt)으로 올라가 있다.
+name: scheduled-post
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: scheduled-post
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Anything due?
+        id: due
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import json, glob, os, datetime
+          now = datetime.datetime.now(datetime.timezone.utc)
+          due = False
+          for kp in glob.glob('queue/*/kit.json'):
+              k = json.load(open(kp, encoding='utf-8'))
+              rp = os.path.join(os.path.dirname(kp), 'kit_result.json')
+              r = json.load(open(rp, encoding='utf-8')) if os.path.exists(rp) else {}
+              rest = [c for c in ('instagram', 'reel', 'threads', 'youtube') if c in k and not r.get(c, {}).get('id')]
+              if rest and not r.get('_stale') and datetime.datetime.fromisoformat(k['publish_at']) <= now:
+                  due = True
+          print(f'due={"true" if due else "false"}')
+          EOF
+      - name: Post
+        if: steps.due.outputs.due == 'true'
+        env:
+          JUNGSALES_NO_LOG: "1"
+          JUNGSALES_SECRETS: /dev/null
+          PYTHONIOENCODING: utf-8
+          MEDIA_REPO_DIR: ${{ github.workspace }}
+          MEDIA_BASE_URL: https://jungsalesnote-eng.github.io/jungsalesnote-media
+          IG_HOST: graph.facebook.com
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
+          THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: |
+          git config user.name "jungsalesnote-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 tools/publish.py run-queue
