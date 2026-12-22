@@ -1,4 +1,4 @@
-# 매주 월요일 04:00 KST: 스레드 장기 토큰(60일)을 연장해 비밀값을 바꾸고, 유튜브 권한을 점검한다.
+# 매주 월요일 04:00 KST: 스레드 장기 토큰(60일)을 연장해 비밀값을 바꾼다.
 # 실패하면 GitHub가 저장소 주인에게 메일을 보낸다.
 name: refresh-tokens
 
@@ -25,7 +25,4 @@ jobs:
           PYTHONIOENCODING: utf-8
           GH_PAT: ${{ secrets.GH_PAT }}
           THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
-          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
-          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
-          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
         run: python3 tools/publish.py refresh-cloud

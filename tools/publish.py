@@ -13,7 +13,7 @@ usage:
   python3 publish.py run-queue                      (GitHub Actions 전용) 시각이 된 예약을 올린다
   python3 publish.py queue-status                   예약 결과를 가져와 기록에 남기고 남은 예약을 보여 준다
   python3 publish.py sync-github-secrets            (운영자가 직접) 클립보드의 GitHub 토큰으로 Actions 비밀값을 넣는다
-  python3 publish.py refresh-cloud                  (GitHub Actions 전용, 매주) 스레드 토큰 연장·유튜브 점검
+  python3 publish.py refresh-cloud                  (GitHub Actions 전용, 매주) 스레드 토큰 연장
   python3 publish.py comments [--posts 7]           최근 게시물의 '표현' 댓글 중 답글 없는 것 → comments.json
   python3 publish.py reply <replies.json>           승인된 답글을 단다 [{"comment_id": "...", "text": "..."}]
   python3 publish.py refresh                        인스타·스레드 장기 토큰을 연장한다(50일마다)
@@ -688,7 +688,7 @@ def cmd_sync_github_secrets():
 
 
 def cmd_refresh_cloud():
-    """(GitHub Actions 전용, 매주) 스레드 토큰을 연장해 GitHub 비밀값을 바꾸고, 유튜브 권한을 점검한다."""
+    """(GitHub Actions 전용, 매주) 스레드 토큰을 연장해 GitHub 비밀값을 바꾼다."""
     env = load_secrets()
     rc = 0
     if env.get('THREADS_ACCESS_TOKEN') and os.environ.get('GH_PAT'):
@@ -700,12 +700,7 @@ def cmd_refresh_cloud():
         except (ApiError, KeyError) as e:
             print(f'FAIL 스레드 토큰: {e}')
             rc = 1
-    try:
-        yt_token(env)
-        print('OK 유튜브 권한 살아 있음')
-    except ApiError as e:
-        print(f'FAIL 유튜브: {e}')
-        rc = 1
+    # 유튜브는 예약할 때 PC에서 공식 예약으로 올리므로 Actions에서는 쓰지 않는다(PC의 주간 refresh가 점검).
     return rc
 
 
