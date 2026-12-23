@@ -297,6 +297,31 @@ def host_images(env, kit, base):
     raise ApiError(f'공개 주소가 5분 안에 열리지 않는다: {urls[-1]}')
 
 
+def ig_recent(g, uid, caption, hours=24):
+    """같은 캡션으로 최근에 올라간 인스타 게시물 id. 없으면 None."""
+    since = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=hours)
+    for m in g.get(f'{uid}/media', fields='id,caption,timestamp', limit=10).get('data', []):
+        at = datetime.datetime.strptime(m['timestamp'], '%Y-%m-%dT%H:%M:%S%z')
+        if at >= since and (m.get('caption') or '').strip() == caption.strip():
+            return m['id']
+    return None
+
+
+def ig_publish(g, uid, cid, caption):
+    """게시한다. 인스타가 오류(예: 403 code 4 sub 2207051)를 내고도 올리는 일이 있어, 중복을 막으려고 앞뒤로 확인한다."""
+    old = ig_recent(g, uid, caption)  # 조회가 안 되면 여기서 멈춘다(모르는 채로 올리지 않는다)
+    if old:
+        return old
+    try:
+        return g.post(f'{uid}/media_publish', creation_id=cid)['id']
+    except ApiError:
+        time.sleep(10)
+        got = ig_recent(g, uid, caption)
+        if got:
+            return got
+        raise
+
+
 def post_instagram(env, kit, base, mark):
     g, uid = ig(env), env['IG_USER_ID']
     urls = kit['instagram'].get('image_urls') or host_images(env, kit, base)
@@ -309,7 +334,7 @@ def post_instagram(env, kit, base, mark):
             wait_ready(g, c, '카드 이미지', tries=24)
         box = g.post(f'{uid}/media', media_type='CAROUSEL', children=','.join(kids), caption=kit['instagram']['caption'])['id']
         wait_ready(g, box, '캐러셀')
-    mid = g.post(f'{uid}/media_publish', creation_id=box)['id']
+    mid = ig_publish(g, uid, box, kit['instagram']['caption'])
     mark(mid)
     note = ''
     try:
@@ -335,7 +360,7 @@ def post_reel(env, kit, base, mark):
     http('POST', uri, raw=data, timeout=600, headers={
         'Authorization': f'OAuth {env["IG_ACCESS_TOKEN"]}', 'offset': '0', 'file_size': str(len(data))})
     wait_ready(g, cid, '릴스 영상', tries=60, gap=10)
-    mid = g.post(f'{uid}/media_publish', creation_id=cid)['id']
+    mid = ig_publish(g, uid, cid, kit['reel']['caption'])
     mark(mid)
     return mid, permalink(g, mid), ''
 
@@ -827,7 +852,7 @@ def cmd_auth_youtube():
     url = 'https://accounts.google.com/o/oauth2/v2/auth?' + urllib.parse.urlencode({
         'client_id': env['YT_CLIENT_ID'], 'redirect_uri': redirect, 'response_type': 'code',
         'scope': 'https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.force-ssl', 'access_type': 'offline',
-        'prompt': 'consent', 'state': state})
+        'prompt': 'select_account consent', 'state': state})
     print('브라우저에서 정과장의 해외영업노트 채널 계정으로 동의한다.')
     webbrowser.open(url)
     srv.timeout = 10
@@ -853,6 +878,13 @@ def cmd_auth_youtube():
     else:
         save_secret('YT_REFRESH_EXPIRES', '')
     print('OK 유튜브 업로드·댓글 권한 저장')
+    ch, _ = http('GET', 'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true',
+                 headers={'Authorization': f'Bearer {r["access_token"]}'})
+    names = [c['snippet']['title'] for c in ch.get('items', [])]
+    if not names:
+        print('ERROR 고른 계정에 유튜브 채널이 없다 → 다시 실행해 채널 이름이 보이는 계정을 고른다')
+        return 1
+    print('연결된 채널: ' + ', '.join(names))
     return 0
 
 
